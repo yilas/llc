@@ -1,16 +1,14 @@
-import requests
+import logging
 import os
-import sys
 import random
-import pprint as p
+import sys
 import time
 
-assert os.getenv('VALIDATIONCODE'), "Env variable VALIDATIONCODE should be set"
-assert os.getenv('EMAIL'), "Env variable EMAIL should be set"
+import requests
 
-time.sleep(random.randint(0,59))
-
-headers = {
+URL = "https://reservation.affluences.com/api/validateReservation"
+TIMEOUT = (5, 15)
+HEADERS = {
     'authority': 'reservation.affluences.com',
     'accept': 'application/json, text/plain, */*',
     'accept-language': 'fr',
@@ -27,13 +25,56 @@ headers = {
     'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36',
 }
 
-json_data = {
-    'validationCode': os.getenv('VALIDATIONCODE'),
-    'email': os.getenv('EMAIL'),
-}
+logger = logging.getLogger(__name__)
 
-response = requests.post('https://reservation.affluences.com/api/validateReservation', headers=headers, json=json_data)
 
-p.pprint(f'response = {response} | response.text = {response.text}')
+def main() -> int:
+    validation_code = os.getenv("VALIDATIONCODE")
+    email = os.getenv("EMAIL")
 
-sys.exit(0)
+    if not validation_code or not email:
+        logger.error("VALIDATIONCODE and EMAIL must be set")
+        return 2
+
+    try:
+        max_delay = int(os.getenv("MAX_DELAY", "59"))
+        if max_delay < 0:
+            raise ValueError
+    except ValueError:
+        logger.error("MAX_DELAY must be a non-negative integer")
+        return 2
+
+    if max_delay:
+        delay = random.randint(0, max_delay)
+        logger.info("Waiting %d seconds", delay)
+        time.sleep(delay)
+
+    try:
+        response = requests.post(
+            URL,
+            headers=HEADERS,
+            json={"validationCode": validation_code, "email": email},
+            timeout=TIMEOUT,
+            allow_redirects=False,
+        )
+    except requests.exceptions.Timeout:
+        logger.error("Request timed out; reservation status is unknown")
+        return 1
+    except requests.exceptions.RequestException:
+        logger.error("Reservation validation request failed")
+        return 1
+
+    if not 200 <= response.status_code < 300:
+        logger.error("Unexpected HTTP status: %d", response.status_code)
+        return 1
+
+    logger.info("Validation request returned HTTP %d", response.status_code)
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+    )
+    sys.exit(main())
