@@ -75,7 +75,7 @@ def main() -> int:
 
     logger.info("HTTP response received: status=%d duration=%.2fs", response.status_code, time.monotonic() - request_started)
 
-    if os.getenv("LOG_RESPONSE", "0") == "1":
+    if os.getenv("LOG_RESPONSE", "1") == "1":
         logger.info("HTTP response body: %r", response.text)
 
     if not 200 <= response.status_code < 300:
