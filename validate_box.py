@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> int:
+    logger.info("Starting reservation validation")
     validation_code = os.getenv("VALIDATIONCODE")
     email = os.getenv("EMAIL")
 
@@ -46,11 +47,17 @@ def main() -> int:
         logger.error("MAX_DELAY must be a non-negative integer")
         return 2
 
+    logger.info("Configuration validated; MAX_DELAY=%d seconds", max_delay)
+
     if max_delay:
         delay = random.randint(0, max_delay)
         logger.info("Waiting %d seconds", delay)
         time.sleep(delay)
+    else:
+        logger.info("Random delay disabled")
 
+    logger.info("Sending POST request to %s (connect timeout=%ss, read timeout=%ss)", URL, *TIMEOUT)
+    request_started = time.monotonic()
     try:
         response = requests.post(
             URL,
@@ -60,17 +67,19 @@ def main() -> int:
             allow_redirects=False,
         )
     except requests.exceptions.Timeout:
-        logger.error("Request timed out; reservation status is unknown")
+        logger.error("Request timed out after %.2fs; reservation status is unknown", time.monotonic() - request_started)
         return 1
-    except requests.exceptions.RequestException:
-        logger.error("Reservation validation request failed")
+    except requests.exceptions.RequestException as exc:
+        logger.error("Request failed after %.2fs (%s)", time.monotonic() - request_started, type(exc).__name__)
         return 1
+
+    logger.info("HTTP response received: status=%d duration=%.2fs", response.status_code, time.monotonic() - request_started)
 
     if not 200 <= response.status_code < 300:
         logger.error("Unexpected HTTP status: %d", response.status_code)
         return 1
 
-    logger.info("Validation request returned HTTP %d", response.status_code)
+    logger.info("HTTP request successful; reservation confirmation not independently verified")
     return 0
 
 
@@ -79,4 +88,12 @@ if __name__ == "__main__":
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
-    sys.exit(main())
+    started = time.monotonic()
+    exit_code = main()
+    logger.log(
+        logging.INFO if exit_code == 0 else logging.ERROR,
+        "Execution finished: exit_code=%d duration=%.2fs",
+        exit_code,
+        time.monotonic() - started,
+    )
+    sys.exit(exit_code)
