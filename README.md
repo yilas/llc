@@ -1,4 +1,4 @@
-# llc : Luxembourg Learning Centre
+# LLC : Luxembourg Learning Centre
 
 Script permettant de valider l'accès à un box déjà réservé via Affluences.
 
